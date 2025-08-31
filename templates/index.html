@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Student Face Recognition</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+
+<body>
+    <div class="container">
+
+        <!-- Unified Navigation Bar -->
+        <!-- navbar-container is the main flex container -->
+        <div class="navbar-container">
+            <!-- Logo section (Left item) -->
+            <a href="{{ url_for('dashboard_page') }}" class="logo">
+                <div class="logo-icon">SA</div>
+                <div class="logo-text">
+                    <h2>SmartAttend</h2>
+                    <p>Dashboard  🏠 </p>
+                </div>
+            </a>
+
+            <!-- Main navigation links (Center item) -->
+            <div class="nav-links">
+
+                <a href="{{ url_for('recognition_page') }}" class="nav-link {% if request.endpoint == 'recognition_page' %}active{% endif %}">Recognition</a>
+                <!-- Apply the CSS class for hiding -->
+                <a href="{{ url_for('registration_page') }}" class="nav-link {% if request.endpoint == 'registration_page' %}active{% endif %} {% if user.role != 'admin' %}nav-link-hidden{% endif %}">Register Student</a>
+                <a href="{{ url_for('attendance_page') }}" class="nav-link {% if request.endpoint == 'attendance_page' %}active{% endif %}">Attendance</a>
+                <a href="{{ url_for('students_page') }}" class="nav-link {% if request.endpoint == 'students_page' %}active{% endif %}">View Registered Students</a>
+            </div>
+
+            <!-- User info and Logout section (Right item) -->
+            {% if user %}
+            <div class="user-section"> <!-- New wrapper div for right-aligned items -->
+                <div class="user-info">
+                    <div class="user-avatar">
+                        {{ user.username[0].upper() }}
+                    </div>
+                    <div class="user-details">
+                        <div class="user-name">{{ user.username }}</div>
+                        <div class="user-role">{{ user.role.title() }}</div>
+                    </div>
+                </div>
+                <a href="{{ url_for('logout') }}" class="logout-btn">Logout</a>
+            </div>
+            {% endif %}
+        </div>
+        <!-- End Unified Navigation Bar -->
+
+        <div class="content-header">
+            <h2>Take Attendance</h2>
+        </div>
+        
+
+        <!-- Camera Feed -->
+        <div class="camera-container">
+            <video id="video" autoplay playsinline></video>
+            <div id="detection-overlay"></div>
+        </div>
+
+        <!-- Controls -->
+        <div id="controls">
+            <button id="start-btn" class="btn btn-primary">Start Camera</button>
+        </div>
+
+        <!-- Status Message -->
+        <div id="status">Camera stopped</div>
+
+        <!-- Detected Student Info -->
+        <div class="student-info" id="student-info">
+            <div class="info-row">
+                <div class="info-label">Name:</div>
+                <div id="student-name"></div>
+            </div>
+            <div class="info-row">
+                <div class="info-label">ID:</div>
+                <div id="student-id"></div>
+            </div>
+            <div class="info-row">
+                <div class="info-label">Email:</div>
+                <div id="student-email"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const startBtn = document.getElementById('start-btn');
+        const status = document.getElementById('status');
+        const detectionOverlay = document.getElementById('detection-overlay');
+        const studentInfo = document.getElementById('student-info');
+        const studentName = document.getElementById('student-name');
+        const studentId = document.getElementById('student-id');
+        const studentEmail = document.getElementById('student-email');
+        
+        let stream = null;
+        let recognitionActive = false;
+
+        startBtn.addEventListener('click', async () => {
+            if (stream) {
+                // Stop camera
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+                recognitionActive = false;
+                startBtn.textContent = 'Start Camera';
+                status.textContent = 'Camera stopped';
+                detectionOverlay.innerHTML = '';
+                studentInfo.style.display = 'none';
+            } else {
+                // Start camera
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ 
+                        video: { width: 640, height: 480 } 
+                    });
+                    video.srcObject = stream;
+                    startBtn.textContent = 'Stop Camera';
+                    status.textContent = 'Camera active - sending frames to backend';
+                    recognitionActive = true;
+                    
+                    // Start sending frames to backend
+                    sendFrames();
+                } catch (err) {
+                    console.error('Camera error:', err);
+                    status.textContent = 'Error: ' + err.message;
+                }
+            }
+        });
+
+        function sendFrames() {
+            if (!recognitionActive) return;
+            
+            const canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 480;
+            const ctx = canvas.getContext('2d');
+            
+            // Capture frame and send to backend
+            ctx.drawImage(video, 0, 0, 640, 480);
+            canvas.toBlob(async (blob) => {
+                try {
+                    const formData = new FormData();
+                    formData.append('frame', blob, 'frame.jpg');
+                    
+                    const response = await fetch('/api/recognize', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    const result = await response.json();
+                    
+                    if (result.faces && result.faces.length > 0) {
+                        // Clear previous detections
+                        detectionOverlay.innerHTML = '';
+                        
+                        // Draw all detected faces
+                        result.faces.forEach(face => {
+                            const [left, top, right, bottom] = face.bbox;
+                            const width = right - left;
+                            const height = bottom - top;
+                            
+                            // Create face box
+                            const faceBox = document.createElement('div');
+                            faceBox.className = 'face-box';
+                            faceBox.style.left = `${left}px`;
+                            faceBox.style.top = `${top}px`;
+                            faceBox.style.width = `${width}px`;
+                            faceBox.style.height = `${height}px`;
+
+                            // Label
+                            const faceLabel = document.createElement('div');
+                            faceLabel.className = 'face-label';
+                            faceLabel.textContent = face.student_id 
+                                ? `${face.name} (ID: ${face.student_id})` 
+                                : 'Unknown';
+
+                            faceBox.appendChild(faceLabel);
+                            detectionOverlay.appendChild(faceBox);
+
+                            // Show student info
+                            if (face.student_id) {
+                                studentName.textContent = face.name;
+                                studentId.textContent = face.student_id;
+                                studentEmail.textContent = face.email;
+                                studentInfo.style.display = 'block';
+                            }
+                        });
+                        
+                        status.textContent = `✅ Detected ${result.faces.length} face(s)`;
+                    } else {
+                        detectionOverlay.innerHTML = '';
+                        status.textContent = '🎥 Camera active - no faces detected';
+                        studentInfo.style.display = 'none';
+                    }
+                } catch (error) {
+                    console.error('API error:', error);
+                    status.textContent = '❌ Error: Failed to reach server';
+                    studentInfo.style.display = 'none';
+                }
+                
+                // Continue sending frames
+                setTimeout(sendFrames, 500); // 2 FPS
+            }, 'image/jpeg', 0.7);
+        }
+        
+                // Highlight active navigation link
+        document.addEventListener('DOMContentLoaded', function() {
+            const currentPage = window.location.pathname;
+            const navLinks = document.querySelectorAll('.nav-link');
+            
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                
+                if (currentPage === '/' && link.getAttribute('href') === '/') {
+                    link.classList.add('active');
+                } else if (currentPage.includes(link.getAttribute('href')) && link.getAttribute('href') !== '/') {
+                    link.classList.add('active');
+                }
+            });
+        });
+
+    </script>
+</body>
+</html>

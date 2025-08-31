@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Registered Students</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <div class="container">
+
+        <!-- Unified Navigation Bar -->
+        <!-- navbar-container is the main flex container -->
+        <div class="navbar-container">
+            <!-- Logo section (Left item) -->
+            <a href="{{ url_for('dashboard_page') }}" class="logo">
+                <div class="logo-icon">SA</div>
+                <div class="logo-text">
+                    <h2>SmartAttend</h2>
+                    <p>Dashboard 🏠</p>
+                </div>
+            </a>
+
+            <!-- Main navigation links (Center item) -->
+            <div class="nav-links">
+                <a href="{{ url_for('recognition_page') }}" class="nav-link {% if request.endpoint == 'recognition_page' %}active{% endif %}">Recognition</a>
+                <!-- Apply the CSS class for hiding -->
+                <a href="{{ url_for('registration_page') }}" class="nav-link {% if request.endpoint == 'registration_page' %}active{% endif %} {% if user.role != 'admin' %}nav-link-hidden{% endif %}">Register Student</a>
+                <a href="{{ url_for('attendance_page') }}" class="nav-link {% if request.endpoint == 'attendance_page' %}active{% endif %}">Attendance</a>
+                <a href="{{ url_for('students_page') }}" class="nav-link {% if request.endpoint == 'students_page' %}active{% endif %}">View Registered Students</a>
+            </div>
+
+            <!-- User info and Logout section (Right item) -->
+            {% if user %}
+            <div class="user-section"> <!-- New wrapper div for right-aligned items -->
+                <div class="user-info">
+                    <div class="user-avatar">
+                        {{ user.username[0].upper() }}
+                    </div>
+                    <div class="user-details">
+                        <div class="user-name">{{ user.username }}</div>
+                        <div class="user-role">{{ user.role.title() }}</div>
+                    </div>
+                </div>
+                <a href="{{ url_for('logout') }}" class="logout-btn">Logout</a>
+            </div>
+            {% endif %}
+        </div>
+        <!-- End Unified Navigation Bar -->
+
+        <div class="content-header">
+            <h2>Registered Students</h2>
+        </div>
+
+        <div class="attendance-list">
+            <table class="attendance-table">
+                <thead>
+                    <tr>
+                        <th>Student ID</th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Registered Date</th>
+                        <th>Actions</th> <!-- New column -->
+                    </tr>
+                </thead>
+                <tbody id="studentsTableBody">
+                    <tr>
+                        <td colspan="5" style="text-align: center;">Loading students...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        
+        <div id="status">Ready</div>
+    </div>
+
+    <script>
+        // Add a simple toast function
+        function showToast(message, type = 'info') {
+            // Check if a toast already exists and remove it
+            const existingToast = document.querySelector('.toast');
+            if (existingToast) {
+                document.body.removeChild(existingToast);
+            }
+
+            // Create toast element
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.innerHTML = `
+                <div class="toast-icon">${type === 'success' ? '✓' : type === 'error' ? '!' : 'i'}</div>
+                <div class="toast-message">${message}</div>
+            `;
+            // Add to body
+            document.body.appendChild(toast);
+            // Show toast
+            setTimeout(() => toast.classList.add('show'), 100);
+            // Remove after delay
+            setTimeout(() => {
+                toast.classList.remove('show');
+                // Allow fade-out transition to complete before removing
+                setTimeout(() => {
+                    if (document.body.contains(toast)) {
+                        document.body.removeChild(toast);
+                    }
+                }, 300);
+            }, 3000);
+        }
+
+        // Delete student function
+        async function deleteStudent(studentId, studentName) {
+            if (confirm(`Are you sure you want to delete student ${studentName} (ID: ${studentId})? This action cannot be undone.`)) {
+                try {
+                    const response = await fetch(`/api/students/${studentId}`, {
+                        method: 'DELETE'
+                    });
+
+                    // Check if the response is JSON
+                    let result;
+                    try {
+                        result = await response.json();
+                    } catch (e) {
+                        // If not JSON, create a generic error message
+                        throw new Error(`HTTP Error: ${response.status}`);
+                    }
+
+                    if (response.ok) {
+                        showToast(`Student ${studentName} deleted successfully`, 'success');
+                        // Reload the student list
+                        loadStudents(); // Or remove the row directly for better UX
+                    } else {
+                        // Use message from server if available, otherwise generic
+                        const errorMsg = result.error || 'Failed to delete student';
+                        showToast(`Error: ${errorMsg}`, 'error');
+                    }
+                } catch (error) {
+                    console.error('Error deleting student:', error);
+                    showToast(`Error deleting student: ${error.message}`, 'error');
+                }
+            }
+        }
+
+        // Fetch and display registered students
+        async function loadStudents() {
+            const status = document.getElementById('status');
+            const tableBody = document.getElementById('studentsTableBody');
+
+            try {
+                status.textContent = 'Loading students...';
+
+                const response = await fetch('/api/students');
+                const result = await response.json();
+
+                if (response.ok && result.students) {
+                    if (result.students.length === 0) {
+                        tableBody.innerHTML = `
+                            <tr>
+                                <td colspan="5" style="text-align: center; color: #64748b;">No students registered yet</td>
+                            </tr>
+                        `;
+                        status.textContent = 'No students found';
+                    } else {
+                        // Clear table and add students
+                        tableBody.innerHTML = '';
+
+                        result.students.forEach(student => {
+                            const row = document.createElement('tr');
+                            row.innerHTML = `
+                                <td>${student.student_id}</td>
+                                <td>${student.name}</td>
+                                <td>${student.email}</td>
+                                <td>${new Date(student.created_at).toLocaleDateString()}</td>
+                                <td> 
+                                    <button class="btn btn-danger delete-student-btn" 
+                                            data-student-id="${student.student_id}"
+                                            data-student-name="${student.name}" 
+                                            style="padding: 5px 10px; font-size: 0.9rem;">
+                                        Delete
+                                    </button>
+                                </td>
+                            `;
+                            tableBody.appendChild(row);
+                        });
+
+                        // Add event listeners AFTER the buttons are created
+                        document.querySelectorAll('.delete-student-btn').forEach(button => {
+                            button.addEventListener('click', function() {
+                                const id = this.getAttribute('data-student-id');
+                                const name = this.getAttribute('data-student-name');
+                                deleteStudent(id, name);
+                            });
+                        });
+
+                        status.textContent = `Loaded ${result.students.length} student(s)`;
+                    }
+                } else {
+                    throw new Error(result.error || 'Failed to load students');
+                }
+            } catch (error) {
+                console.error('Error loading students:', error);
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: var(--danger-color);">Error loading students: ${error.message}</td>
+                    </tr>
+                `;
+                status.textContent = 'Error: ' + error.message;
+            }
+        }
+
+        // Load students when page loads and highlight active navigation link
+        document.addEventListener('DOMContentLoaded', function () {
+            // Load students
+            loadStudents();
+
+            // Highlight active navigation link
+            const currentPage = window.location.pathname;
+            const navLinks = document.querySelectorAll('.nav-link');
+
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                // More robust matching
+                if (currentPage === link.getAttribute('href')) {
+                    link.classList.add('active');
+                } else if (currentPage === '/' && link.getAttribute('href') === '/') {
+                    link.classList.add('active');
+                }
+            });
+        });
+    </script>
+</body>
+</html>

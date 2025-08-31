@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Register Student</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <div class="container">
+        <!-- Unified Navigation Bar -->
+        <!-- navbar-container is the main flex container -->
+        <div class="navbar-container">
+            <!-- Logo section (Left item) -->
+            <a href="{{ url_for('dashboard_page') }}" class="logo">
+                <div class="logo-icon">SA</div>
+                <div class="logo-text">
+                    <h2>SmartAttend</h2>
+                    <p>Dashboard  🏠 </p>
+                </div>
+            </a>
+
+            <!-- Main navigation links (Center item) -->
+            <div class="nav-links">
+
+                <a href="{{ url_for('recognition_page') }}" class="nav-link {% if request.endpoint == 'recognition_page' %}active{% endif %}">Recognition</a>
+                <!-- Apply the CSS class for hiding -->
+                <a href="{{ url_for('registration_page') }}" class="nav-link {% if request.endpoint == 'registration_page' %}active{% endif %} {% if user.role != 'admin' %}nav-link-hidden{% endif %}">Register Student</a>
+                <a href="{{ url_for('attendance_page') }}" class="nav-link {% if request.endpoint == 'attendance_page' %}active{% endif %}">Attendance</a>
+                <a href="{{ url_for('students_page') }}" class="nav-link {% if request.endpoint == 'students_page' %}active{% endif %}">View Registered Students</a>
+            </div>
+
+            <!-- User info and Logout section (Right item) -->
+            {% if user %}
+            <div class="user-section"> <!-- New wrapper div for right-aligned items -->
+                <div class="user-info">
+                    <div class="user-avatar">
+                        {{ user.username[0].upper() }}
+                    </div>
+                    <div class="user-details">
+                        <div class="user-name">{{ user.username }}</div>
+                        <div class="user-role">{{ user.role.title() }}</div>
+                    </div>
+                </div>
+                <a href="{{ url_for('logout') }}" class="logout-btn">Logout</a>
+            </div>
+            {% endif %}
+        </div>
+        <!-- End Unified Navigation Bar -->
+
+
+        <div class="content-header">
+            <h2>Register New Student</h2>
+        </div>
+
+
+        <div id="instructions">
+            <h3>Instructions:</h3>
+            <ol>
+                <li>Click "Start Camera" to begin</li>
+                <li>Position your face clearly in the frame</li>
+                <li>Click "Capture" when ready</li>
+                <li>Enter student details and confirm</li>
+            </ol>
+        </div>
+        
+        <div id="video-container">
+            <video id="video" autoplay playsinline></video>
+        </div>
+        
+        <div id="preview-container">
+            <img id="preview-image" alt="Captured face">
+        </div>
+
+        <!-- Face detection status message -->
+        <div id="face-status" style="text-align: center; margin: 15px 0; color: var(--danger-color); font-weight: 500; display: none;">
+            ❌ No face detected in the captured image
+        </div>
+
+        <div id="controls">
+            <button id="start-btn">Start Camera</button>
+            <button id="capture-btn" disabled>Capture</button>
+        </div>
+        
+        <form id="studentForm" class="register-form">
+            <!-- Name Fields - Side by side -->
+            <div class="form-row">
+                <div class="form-group half-width">
+                    <label for="firstName">First Name <span class="field-hint">(Letters only)</span></label>
+                    <input 
+                        type="text" 
+                        id="firstName" 
+                        placeholder="Enter first name" 
+                        required
+                        pattern="[A-Za-z]+"
+                        title="First name should contain letters only">
+                </div>
+                
+                <div class="form-group half-width">
+                    <label for="lastName">Last Name <span class="field-hint">(Letters only)</span></label>
+                    <input 
+                        type="text" 
+                        id="lastName" 
+                        placeholder="Enter last name" 
+                        required
+                        pattern="[A-Za-z]+"
+                        title="Last name should contain letters only">
+                </div>
+            </div>
+            
+            <!-- Student ID -->
+            <div class="form-group">
+                <label for="studentId">Student ID <span class="field-hint">(8 digits only)</span></label>
+                <input 
+                    type="text" 
+                    id="studentId" 
+                    placeholder="Enter 8-digit ID" 
+                    maxlength="8"
+                    pattern="\d{8}" 
+                    title="Student ID must be exactly 8 digits" 
+                    required>
+                <small id="studentIdError" class="form-text error-msg" style="display: none;"></small>
+            </div>
+            
+            <!-- Email and Phone - Side by side -->
+            <div class="form-row">
+                <div class="form-group half-width">
+                    <label for="studentEmail">Email <span class="field-hint">(Gmail only)</span></label>
+                    <input 
+                        type="email" 
+                        id="studentEmail" 
+                        placeholder="example@gmail.com" 
+                        pattern="[a-zA-Z0-9._%+-]+@gmail\.com" 
+                        title="Must be a valid Gmail address" 
+                        required>
+                    <small id="emailError" class="form-text error-msg" style="display: none;"></small>
+                </div>
+                
+                <div class="form-group half-width">
+                    <label for="studentPhone">Phone <span class="field-hint">(10 digits)</span></label>
+                    <input 
+                        type="tel" 
+                        id="studentPhone" 
+                        placeholder="10-digit number" 
+                        maxlength="10"
+                        pattern="\d{10}" 
+                        title="Phone number must be exactly 10 digits" 
+                        required>
+                    <small id="phoneError" class="form-text error-msg" style="display: none;"></small>
+                </div>
+            </div>
+            
+            <!-- Course Selection -->
+            <div class="form-group">
+                <label for="studentCourse">Course</label>
+                <select id="studentCourse" required>
+                    <option value="">Select Course</option>
+                    <option value="Software Engineering">BINCT1</option>
+                    <option value="Applied Math">ADICT</option>
+                    <option value="Data Structure">DIIAD1</option>
+                    <option value="Research">MNGT1</option>
+                </select>
+            </div>
+        </form>
+
+        <div id="controls">
+            <button id="confirm-btn" disabled>Confirm Registration</button>
+        </div>
+
+        <div id="status">Camera stopped</div>
+        
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const startBtn = document.getElementById('start-btn');
+        const captureBtn = document.getElementById('capture-btn');
+        const confirmBtn = document.getElementById('confirm-btn');
+        const status = document.getElementById('status');
+        const previewContainer = document.getElementById('preview-container');
+        const previewImage = document.getElementById('preview-image');
+        const studentForm = document.getElementById('studentForm');
+        const faceStatus = document.getElementById('face-status');
+        
+        // Input fields
+        const firstNameInput = document.getElementById('firstName');
+        const lastNameInput = document.getElementById('lastName');
+        const studentIdInput = document.getElementById('studentId');
+        const emailInput = document.getElementById('studentEmail');
+        const phoneInput = document.getElementById('studentPhone');
+        const courseInput = document.getElementById('studentCourse');
+        
+        let stream = null;
+        let capturedImage = null;
+
+        // Validation functions
+        function validateStudentId(input) {
+            const errorElement = document.getElementById('studentIdError');
+            const value = input.value.trim();
+            
+            if (value.length === 0) {
+                errorElement.style.display = 'none';
+                return true;
+            }
+            
+            if (!/^\d{8}$/.test(value)) {
+                errorElement.textContent = 'Student ID must be exactly 8 digits';
+                errorElement.style.display = 'block';
+                errorElement.style.color = 'var(--danger-color)';
+                return false;
+            }
+            
+            errorElement.style.display = 'none';
+            return true;
+        }
+
+        function validateEmail(input) {
+            const errorElement = document.getElementById('emailError');
+            const value = input.value.trim();
+            
+            if (value.length === 0) {
+                errorElement.style.display = 'none';
+                return true;
+            }
+            
+            if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/.test(value)) {
+                errorElement.textContent = 'Must be a valid Gmail address (e.g., user@gmail.com)';
+                errorElement.style.display = 'block';
+                errorElement.style.color = 'var(--danger-color)';
+                return false;
+            }
+            
+            errorElement.style.display = 'none';
+            return true;
+        }
+
+        function validatePhone(input) {
+            const errorElement = document.getElementById('phoneError');
+            const value = input.value.trim();
+            
+            if (value.length === 0) {
+                errorElement.style.display = 'none';
+                return true;
+            }
+            
+            if (!/^\d{10}$/.test(value)) {
+                errorElement.textContent = 'Phone number must be exactly 10 digits';
+                errorElement.style.display = 'block';
+                errorElement.style.color = 'var(--danger-color)';
+                return false;
+            }
+            
+            errorElement.style.display = 'none';
+            return true;
+        }
+
+        function validateName(input) {
+            const value = input.value.trim();
+            return value.length > 0 && /^[A-Za-z]+$/.test(value);
+        }
+
+        // Add event listeners for real-time validation
+        studentIdInput.addEventListener('input', function() {
+            validateStudentId(this);
+        });
+
+        emailInput.addEventListener('input', function() {
+            validateEmail(this);
+        });
+
+        phoneInput.addEventListener('input', function() {
+            validatePhone(this);
+        });
+
+        // Toggle camera
+        startBtn.addEventListener('click', async () => {
+            if (stream) {
+                // Stop camera
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+                startBtn.textContent = 'Start Camera';
+                captureBtn.disabled = true;
+                confirmBtn.disabled = true;
+                video.style.display = 'block';
+                previewContainer.style.display = 'none';
+                faceStatus.style.display = 'none';
+                status.textContent = 'Camera stopped';
+            } else {
+                // Start camera
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ 
+                        video: { width: 640, height: 480 } 
+                    });
+                    video.srcObject = stream;
+                    startBtn.textContent = 'Stop Camera';
+                    captureBtn.disabled = false;
+                    status.textContent = 'Camera active - position your face';
+                } catch (err) {
+                    console.error('Camera error:', err);
+                    status.textContent = 'Error: ' + err.message;
+                }
+            }
+        });
+
+        // Capture image
+        captureBtn.addEventListener('click', () => {
+            if (!stream) return;
+            
+            const canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 480;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, 640, 480);
+            
+            // Display preview
+            previewImage.src = canvas.toDataURL('image/jpeg');
+            previewContainer.style.display = 'block';
+            faceStatus.style.display = 'none'; // Hide face status initially
+            
+            // Hide video
+            video.style.display = 'none';
+            
+            // Store the image data
+            capturedImage = canvas.toDataURL('image/jpeg');
+            
+            // Enable form fields
+            enableFormFields();
+            captureBtn.disabled = true;
+            status.textContent = 'Image captured! Click Confirm to register';
+        });
+
+        function enableFormFields() {
+            const inputs = studentForm.querySelectorAll('input, select');
+            inputs.forEach(input => {
+                input.disabled = false;
+            });
+            confirmBtn.disabled = false;
+        }
+
+        function disableFormFields() {
+            const inputs = studentForm.querySelectorAll('input, select');
+            inputs.forEach(input => {
+                input.disabled = true;
+            });
+            confirmBtn.disabled = true;
+        }
+
+        // Confirm registration
+        confirmBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            
+            // Validate all fields
+            const isStudentIdValid = validateStudentId(studentIdInput);
+            const isEmailValid = validateEmail(emailInput);
+            const isPhoneValid = validatePhone(phoneInput);
+            const isFirstNameValid = validateName(firstNameInput);
+            const isLastNameValid = validateName(lastNameInput);
+            const isCourseValid = courseInput.value !== '';
+            
+            if (!isStudentIdValid || !isEmailValid || !isPhoneValid || 
+                !isFirstNameValid || !isLastNameValid || !isCourseValid) {
+                status.textContent = '❌ Please fix validation errors before submitting';
+                return;
+            }
+            
+            const firstName = firstNameInput.value.trim();
+            const lastName = lastNameInput.value.trim();
+            const fullName = `${firstName} ${lastName}`;
+            const studentId = studentIdInput.value.trim();
+            const email = emailInput.value.trim();
+            const phone = phoneInput.value.trim();
+            const course = courseInput.value;
+            
+            status.textContent = `Registering student ${fullName}...`;
+            disableFormFields();
+            
+            try {
+                // Convert data URL to blob
+                const byteString = atob(capturedImage.split(',')[1]);
+                const mimeString = capturedImage.split(',')[0].split(':')[1].split(';')[0];
+                const ab = new ArrayBuffer(byteString.length);
+                const ia = new Uint8Array(ab);
+                
+                for (let i = 0; i < byteString.length; i++) {
+                    ia[i] = byteString.charCodeAt(i);
+                }
+                
+                const blob = new Blob([ab], {type: mimeString});
+                
+                const formData = new FormData();
+                formData.append('frame', blob, 'registration.jpg');
+                formData.append('student_id', studentId);
+                formData.append('name', fullName);
+                formData.append('email', email);
+                
+                const response = await fetch('/api/register', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    status.textContent = `✅ Successfully registered: ${fullName} (ID: ${studentId})`;
+                    resetRegistration();
+                } else {
+                    status.textContent = `❌ Error: ${result.error || 'Registration failed'}`;
+                    // Show face detection error message
+                    if (result.error && result.error.includes('face detected')) {
+                        faceStatus.style.display = 'block';
+                    }
+                    enableFormFields();
+                }
+            } catch (error) {
+                console.error('Registration error:', error);
+                status.textContent = '❌ Registration failed: Network error';
+                enableFormFields();
+            }
+        });
+
+        function resetRegistration() {
+            // Reset UI
+            previewContainer.style.display = 'none';
+            faceStatus.style.display = 'none';
+            video.style.display = 'block';
+            
+            // Reset form
+            studentForm.reset();
+            disableFormFields();
+            
+            // Reset validation messages
+            document.querySelectorAll('.error-msg').forEach(el => {
+                el.style.display = 'none';
+            });
+            
+            // Give time to see success message
+            setTimeout(() => {
+                if (stream) {
+                    status.textContent = 'Camera active - position your face';
+                } else {
+                    status.textContent = 'Camera stopped';
+                }
+            }, 2000);
+        }
+
+
+        // Highlight active navigation link
+        document.addEventListener('DOMContentLoaded', function() {
+            const currentPage = window.location.pathname;
+            const navLinks = document.querySelectorAll('.nav-link');
+            
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                
+                if (currentPage === '/' && link.getAttribute('href') === '/') {
+                    link.classList.add('active');
+                } else if (currentPage.includes(link.getAttribute('href')) && link.getAttribute('href') !== '/') {
+                    link.classList.add('active');
+                }
+            });
+        });
+
+
+
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Student Face Recognition</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <!-- The <style> block is removed -->
+</head>
+<body>
+    <div class="container">
+        <!-- Unified Navigation Bar -->
+        <!-- navbar-container is the main flex container -->
+        <div class="navbar-container">
+            <!-- Logo section (Left item) -->
+            <a href="{{ url_for('dashboard_page') }}" class="logo">
+                <div class="logo-icon">SA</div>
+                <div class="logo-text">
+                    <h2>SmartAttend</h2>
+                    <p>Dashboard  🏠 </p>
+                </div>
+            </a>
+
+            <!-- Main navigation links (Center item) -->
+            <div class="nav-links">
+
+                <a href="{{ url_for('recognition_page') }}" class="nav-link {% if request.endpoint == 'recognition_page' %}active{% endif %}">Recognition</a>
+                <!-- Apply the CSS class for hiding -->
+                <a href="{{ url_for('registration_page') }}" class="nav-link {% if request.endpoint == 'registration_page' %}active{% endif %} {% if user.role != 'admin' %}nav-link-hidden{% endif %}">Register Student</a>
+                <a href="{{ url_for('attendance_page') }}" class="nav-link {% if request.endpoint == 'attendance_page' %}active{% endif %}">Attendance</a>
+                <a href="{{ url_for('students_page') }}" class="nav-link {% if request.endpoint == 'students_page' %}active{% endif %}">View Registered Students</a>
+            </div>
+
+            <!-- User info and Logout section (Right item) -->
+            {% if user %}
+            <div class="user-section"> <!-- New wrapper div for right-aligned items -->
+                <div class="user-info">
+                    <div class="user-avatar">
+                        {{ user.username[0].upper() }}
+                    </div>
+                    <div class="user-details">
+                        <div class="user-name">{{ user.username }}</div>
+                        <div class="user-role">{{ user.role.title() }}</div>
+                    </div>
+                </div>
+                <a href="{{ url_for('logout') }}" class="logout-btn">Logout</a>
+            </div>
+            {% endif %}
+        </div>
+        <!-- End Unified Navigation Bar -->
+
+        <div class="welcome-message">
+            <h2>Welcome to Student Face Recognition System</h2>
+            <p>Your comprehensive solution for automated student attendance tracking through facial recognition technology.</p>
+            <div class="status-indicator">
+                <div class="status-dot"></div>
+                <span>System Active</span>
+            </div>
+        </div>
+
+        <div class="dashboard-stats">
+            <div class="stat-card">
+                <h3>Total Students</h3>
+                <div class="value" id="totalStudents">0</div>
+                <div class="trend up">↑ 5% from last month</div>
+            </div>
+            <div class="stat-card">
+                <h3>Today's Attendance Rate</h3>
+                <div class="value" id="todayAttendance">0%</div>
+                <div class="trend up">↑ 2% from yesterday</div>
+            </div>
+            <div class="stat-card">
+                <h3>Present Today</h3>
+                <div class="value" id="presentToday">0</div>
+                <div class="trend">of <span id="totalStudentsToday">0</span> students</div>
+            </div>
+            <div class="stat-card">
+                <h3>Recent Registrations</h3>
+                <div class="value" id="recentRegistrations">0</div>
+                <div class="trend">in the last 7 days</div>
+            </div>
+        </div>
+
+        <div class="recent-activity">
+            <h3>Recent Activity</h3>
+            <ul id="activityList">
+                <li>
+                    <div class="activity-icon">⚡</div>
+                    <div class="activity-content">
+                        <div>System initialized successfully</div>
+                        <div class="activity-time">Just now</div>
+                    </div>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // Fetch dashboard data
+        async function loadDashboardData() {
+            try {
+                // Fetch total students
+                const studentsResponse = await fetch('/api/students');
+                const studentsResult = await studentsResponse.json();
+                
+                if (studentsResponse.ok && studentsResult.students) {
+                    const totalStudents = studentsResult.students.length;
+                    document.getElementById('totalStudents').textContent = totalStudents;
+                    document.getElementById('totalStudentsToday').textContent = totalStudents;
+                    
+                    // Calculate recent registrations (last 7 days)
+                    const oneWeekAgo = new Date();
+                    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+                    
+                    const recentRegs = studentsResult.students.filter(student => {
+                        const createdAt = new Date(student.created_at);
+                        return createdAt >= oneWeekAgo;
+                    }).length;
+                    
+                    document.getElementById('recentRegistrations').textContent = recentRegs;
+                }
+
+                // Fetch attendance records
+                const attendanceResponse = await fetch('/api/attendance/records');
+                const attendanceResult = await attendanceResponse.json();
+                
+                if (attendanceResponse.ok && attendanceResult.records) {
+                    const today = new Date().toISOString().split('T')[0];
+                    const todayRecords = attendanceResult.records.filter(record => record.date === today);
+                    
+                    if (todayRecords.length > 0) {
+                        const presentToday = todayRecords.filter(record => record.status === 'Present').length;
+                        const totalToday = todayRecords.length;
+                        const attendanceRate = totalStudents > 0 ? Math.round((presentToday / totalStudents) * 100) : 0;
+                        
+                        document.getElementById('presentToday').textContent = presentToday;
+                        document.getElementById('todayAttendance').textContent = `${attendanceRate}%`;
+                    }
+                }
+
+                // Update recent activity
+                updateRecentActivity(studentsResult.students || [], attendanceResult.records || []);
+                
+            } catch (error) {
+                console.error('Error loading dashboard data:', error);
+                // Show error in recent activity
+                document.getElementById('activityList').innerHTML = `
+                    <li>
+                        <div class="activity-icon">❌</div>
+                        <div class="activity-content">
+                            <div>Error loading dashboard data</div>
+                            <div class="activity-time">Just now</div>
+                        </div>
+                    </li>
+                `;
+            }
+        }
+
+        function updateRecentActivity(students, attendanceRecords) {
+            const activityList = document.getElementById('activityList');
+            const activities = [];
+            
+            // Add recent student registrations
+            students.slice(0, 3).forEach(student => {
+                activities.push({
+                    icon: '+',
+                    message: `New student registered: ${student.name} (ID: ${student.student_id})`,
+                    time: formatDate(student.created_at),
+                    timestamp: new Date(student.created_at)
+                });
+            });
+            
+            // Add recent attendance records
+            attendanceRecords.slice(0, 3).forEach(record => {
+                activities.push({
+                    icon: '✓',
+                    message: `Attendance marked: ${record.name} - ${record.status}`,
+                    time: `${record.date} at ${record.time}`,
+                    timestamp: new Date(`${record.date}T${record.time}`)
+                });
+            });
+            
+            // Sort by timestamp (newest first)
+            activities.sort((a, b) => b.timestamp - a.timestamp);
+            
+            // Display activities
+            if (activities.length === 0) {
+                activityList.innerHTML = `
+                    <li>
+                        <div class="activity-icon">ℹ️</div>
+                        <div class="activity-content">
+                            <div>No recent activity</div>
+                            <div class="activity-time">Just now</div>
+                        </div>
+                    </li>
+                `;
+            } else {
+                activityList.innerHTML = activities.map(activity => `
+                    <li>
+                        <div class="activity-icon">${activity.icon}</div>
+                        <div class="activity-content">
+                            <div>${activity.message}</div>
+                            <div class="activity-time">${activity.time}</div>
+                        </div>
+                    </li>
+                `).join('');
+            }
+        }
+
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            const now = new Date();
+            const diffTime = Math.abs(now - date);
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            
+            if (diffDays === 1) {
+                return "Yesterday";
+            } else if (diffDays < 7) {
+                return `${diffDays} days ago`;
+            } else {
+                return date.toLocaleDateString();
+            }
+        }
+
+        // Load data when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            loadDashboardData();
+            
+            // Highlight active navigation link
+            const currentPage = window.location.pathname;
+            const navLinks = document.querySelectorAll('.nav-link');
+            
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                
+                if (currentPage === '/' && link.getAttribute('href') === '/') {
+                    link.classList.add('active');
+                } else if (currentPage.includes(link.getAttribute('href')) && link.getAttribute('href') !== '/') {
+                    link.classList.add('active');
+                }
+            });
+        });
+    </script>
+</body>
+</html>

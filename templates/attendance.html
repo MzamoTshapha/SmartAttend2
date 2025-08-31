@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Attendance Records</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <div class="container">
+
+        <!-- Unified Navigation Bar -->
+        <!-- navbar-container is the main flex container -->
+        <div class="navbar-container">
+            <!-- Logo section (Left item) -->
+            <a href="{{ url_for('dashboard_page') }}" class="logo">
+                <div class="logo-icon">SA</div>
+                <div class="logo-text">
+                    <h2>SmartAttend</h2>
+                    <p>Dashboard  🏠 </p>
+                </div>
+            </a>
+
+            <!-- Main navigation links (Center item) -->
+            <div class="nav-links">
+
+                <a href="{{ url_for('recognition_page') }}" class="nav-link {% if request.endpoint == 'recognition_page' %}active{% endif %}">Recognition</a>
+                <!-- Apply the CSS class for hiding -->
+                <a href="{{ url_for('registration_page') }}" class="nav-link {% if request.endpoint == 'registration_page' %}active{% endif %} {% if user.role != 'admin' %}nav-link-hidden{% endif %}">Register Student</a>
+                <a href="{{ url_for('attendance_page') }}" class="nav-link {% if request.endpoint == 'attendance_page' %}active{% endif %}">Attendance</a>
+                <a href="{{ url_for('students_page') }}" class="nav-link {% if request.endpoint == 'students_page' %}active{% endif %}">View Registered Students</a>
+            </div>
+
+            <!-- User info and Logout section (Right item) -->
+            {% if user %}
+            <div class="user-section"> <!-- New wrapper div for right-aligned items -->
+                <div class="user-info">
+                    <div class="user-avatar">
+                        {{ user.username[0].upper() }}
+                    </div>
+                    <div class="user-details">
+                        <div class="user-name">{{ user.username }}</div>
+                        <div class="user-role">{{ user.role.title() }}</div>
+                    </div>
+                </div>
+                <a href="{{ url_for('logout') }}" class="logout-btn">Logout</a>
+            </div>
+            {% endif %}
+        </div>
+        <!-- End Unified Navigation Bar -->
+
+        <!-- Main Content Header -->
+        <div class="content-header">
+            <h2>Attendance Records</h2>
+            <div class="header-buttons"> <!-- Added a class for easier selection -->
+                <button class="btn btn-primary" id="exportBtn">Export Data</button>
+                <button class="btn" id="markAbsentBtn">Mark All Absent</button>
+            </div>
+        </div>
+        <!-- End Main Content Header -->
+
+        <!-- Attendance List -->
+        <div class="attendance-list">
+            <div class="attendance-list-header">
+                <h3>All Attendance Records</h3>
+                <div class="filters">
+                    <input type="date" id="dateFilter" placeholder="Filter by date">
+                    <input type="text" id="searchFilter" placeholder="Search...">
+                    <select id="statusFilter">
+                        <option value="">All Status</option>
+                        <option value="Present">Present</option>
+                        <option value="Absent">Absent</option>
+                    </select>
+                </div>
+            </div>
+
+            <table class="attendance-table">
+                <thead>
+                    <tr>
+                        <th>Student ID</th>
+                        <th>Name</th>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Status</th>
+                        <th>Marks</th>
+                    </tr>
+                </thead>
+                <tbody id="attendanceTableBody">
+                    <tr>
+                        <td colspan="6" style="text-align: center;">Loading attendance records...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <!-- End Attendance List -->
+
+        <!-- Export Content (Initially Hidden) -->
+        <div id="exportContent" style="display: none;">
+            <div class="content-header">
+                <h2>Export Attendance Data</h2>
+                <button class="btn" id="closeExportBtn">Close</button>
+            </div>
+            <div class="filters">
+                <input type="date" id="exportFromDate" placeholder="From Date">
+                <input type="date" id="exportToDate" placeholder="To Date">
+            </div>
+            <div class="export-options">
+                <div class="export-option" data-format="csv">
+                    <div class="export-icon">📊</div>
+                    <h3>Export to CSV</h3>
+                    <p>Comma separated values format for spreadsheets and data analysis</p>
+                    <button class="btn btn-primary" id="exportCsvBtn">Download CSV</button>
+                </div>
+                <!-- You can add PDF export option later if needed -->
+                <!--
+                <div class="export-option" data-format="pdf">
+                    <div class="export-icon">📄</div>
+                    <h3>Export to PDF</h3>
+                    <p>Portable document format for printing and sharing reports</p>
+                    <button class="btn btn-primary" id="exportPdfBtn">Download PDF</button>
+                </div>
+                 -->
+            </div>
+        </div>
+        <!-- End Export Content -->
+
+    </div> <!-- End .container -->
+
+    <script>
+        // --- Helper Functions ---
+        function showToast(message, type = 'info') {
+            // Simple toast implementation, replace with your existing one if different
+            alert(`[${type.toUpperCase()}] ${message}`); // Basic alert for now
+            // Implement a proper toast notification if desired
+        }
+
+        // --- Main Functionality ---
+
+        // Load attendance records
+        async function loadAttendanceRecords() {
+            const tableBody = document.getElementById('attendanceTableBody');
+
+            try {
+                tableBody.innerHTML = '<tr><td colspan="6" style="text-align: center;">Loading attendance records...</td></tr>';
+
+                // Get filter values
+                const dateFilter = document.getElementById('dateFilter').value;
+                const searchFilter = document.getElementById('searchFilter').value;
+                const statusFilter = document.getElementById('statusFilter').value;
+
+                // Build query parameters
+                const params = new URLSearchParams();
+                if (dateFilter) params.append('date', dateFilter);
+                if (searchFilter) params.append('search', searchFilter);
+                if (statusFilter) params.append('status', statusFilter);
+
+                const response = await fetch(`/api/attendance/records?${params.toString()}`);
+                const result = await response.json();
+
+                if (response.ok && result.records) {
+                    if (result.records.length === 0) {
+                        tableBody.innerHTML = `
+                            <tr>
+                                <td colspan="6" style="text-align: center; color: #64748b;">No attendance records found</td>
+                            </tr>
+                        `;
+                    } else {
+                        // Clear table and add records
+                        tableBody.innerHTML = '';
+                        result.records.forEach(record => {
+                            const row = document.createElement('tr');
+                            row.innerHTML = `
+                                <td>${record.student_id}</td>
+                                <td>${record.name}</td>
+                                <td>${record.date}</td>
+                                <td>${record.time}</td>
+                                <td>
+                                    <span class="status-badge ${record.status.toLowerCase()}">
+                                        ${record.status}
+                                    </span>
+                                </td>
+                                <td>${record.marks}</td>
+                            `;
+                            tableBody.appendChild(row);
+                        });
+                    }
+                } else {
+                    throw new Error(result.error || 'Failed to load attendance records');
+                }
+            } catch (error) {
+                console.error('Error loading attendance records:', error);
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--danger-color);">Error loading records: ${error.message}</td>
+                    </tr>
+                `;
+                showToast('Error loading attendance records: ' + error.message, 'error');
+            }
+        }
+
+        // --- Event Listeners ---
+
+        // Filter event listeners
+        document.getElementById('dateFilter').addEventListener('change', loadAttendanceRecords);
+        document.getElementById('searchFilter').addEventListener('input', loadAttendanceRecords);
+        document.getElementById('statusFilter').addEventListener('change', loadAttendanceRecords);
+
+        // --- Export Functionality ---
+        document.getElementById('exportBtn').addEventListener('click', function () {
+            const attendanceList = document.querySelector('.attendance-list');
+            const exportContent = document.getElementById('exportContent');
+            const mainContentHeader = document.querySelector('.content-header'); // Get the main header
+            // Use the new class for precise selection
+            const buttonGroup = mainContentHeader.querySelector('.header-buttons');
+            const titleElement = mainContentHeader.querySelector('h2');
+
+            attendanceList.style.display = 'none';
+            exportContent.style.display = 'block';
+
+            // Hide the main title and buttons
+            if (titleElement) titleElement.style.display = 'none';
+            if (buttonGroup) buttonGroup.style.display = 'none';
+        });
+
+        document.getElementById('closeExportBtn').addEventListener('click', function () {
+            const attendanceList = document.querySelector('.attendance-list');
+            const exportContent = document.getElementById('exportContent');
+            const mainContentHeader = document.querySelector('.content-header'); // Get the main header
+            // Use the new class for precise selection
+            const buttonGroup = mainContentHeader.querySelector('.header-buttons');
+            const titleElement = mainContentHeader.querySelector('h2');
+
+            exportContent.style.display = 'none';
+            attendanceList.style.display = 'block';
+
+            // Show the main title and buttons
+            if (titleElement) titleElement.style.display = '';
+            if (buttonGroup) buttonGroup.style.display = '';
+        });
+
+        // Export CSV
+        document.getElementById('exportCsvBtn').addEventListener('click', async function () {
+            const fromDate = document.getElementById('exportFromDate').value;
+            const toDate = document.getElementById('exportToDate').value;
+
+            const params = new URLSearchParams();
+            if (fromDate) params.append('from_date', fromDate);
+            if (toDate) params.append('to_date', toDate);
+
+            // Open the export URL in a new tab/window to trigger download
+            window.open(`/api/attendance/export?${params.toString()}`, '_blank');
+        });
+
+        // Mark all absent
+        document.getElementById('markAbsentBtn').addEventListener('click', async function () {
+            if (confirm('Are you sure you want to mark all unmarked students as absent for today?')) {
+                try {
+                    const response = await fetch('/api/attendance/mark-absent', {
+                        method: 'POST'
+                    });
+                    const result = await response.json();
+
+                    if (response.ok) {
+                        showToast('All absent students marked successfully!', 'success');
+                        loadAttendanceRecords(); // Reload the table
+                    } else {
+                        showToast('Error: ' + result.error, 'error');
+                    }
+                } catch (error) {
+                    console.error('Error marking absent students:', error);
+                    showToast('Error marking absent students: ' + error.message, 'error');
+                }
+            }
+        });
+
+        // --- Page Load ---
+        // Load records when page loads and set up navigation highlighting
+        document.addEventListener('DOMContentLoaded', function () {
+            loadAttendanceRecords();
+
+            // Highlight active navigation link (Basic implementation)
+            // A more robust server-side solution using Jinja2 is preferred
+            const currentPage = window.location.pathname;
+            const navLinks = document.querySelectorAll('.nav-link');
+
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                // Match the href attribute
+                if (currentPage === link.getAttribute('href')) {
+                    link.classList.add('active');
+                }
+                // Fallback for root path
+                if (currentPage === '/' && link.getAttribute('href') === '/') {
+                     link.classList.add('active');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
