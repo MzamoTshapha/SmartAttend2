@@ -23,7 +23,7 @@ app.secret_key = 'your_very_secret_key_here_change_this_f6c9e3b4a2d8175012345678
 
 # Configuration
 KNOWN_FACES_DIR = "known_faces"
-TOLERANCE = 0.55
+TOLERANCE = 0.38
 DATABASE = 'students.db'
 
 # Create directories if they don't exist
@@ -491,7 +491,7 @@ def register_student():
         # Save image with student ID
         image_filename = f"{safe_student_id}.jpg"
         image_path = os.path.join(KNOWN_FACES_DIR, image_filename)
-        image.save(image_path, "JPEG", quality=95)
+        image.save(image_path, "JPEG", quality=95)#------------------------------------------------------------------
 
         # Store in database
         conn = get_db_connection()
